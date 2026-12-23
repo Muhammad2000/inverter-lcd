@@ -1,0 +1,14 @@
+name: Bug
+description: Something in the driver, examples or web page is wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: What happens, and what did you expect }
+    validations: { required: true }
+  - type: textarea
+    id: code
+    attributes: { label: Shortest code that shows it, render: cpp }
+  - type: input
+    id: env
+    attributes: { label: Board, core version and library version }

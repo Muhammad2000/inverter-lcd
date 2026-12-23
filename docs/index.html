@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SUNON screens</title>
+<title>Inverter LCD screens</title>
 <style>
 :root{color-scheme:dark}
 body{margin:0;padding:16px;background:#24282c;color:#dde2e6;font:15px/1.45 system-ui,sans-serif}
@@ -21,7 +21,7 @@ table{border-collapse:collapse;font-size:13px}td,th{border:1px solid #444c54;pad
 tr.on td{background:#1f4d8f}tbody tr{cursor:pointer}
 .scroll{overflow-x:auto}
 </style></head><body><main>
-<h1>SUNON screens, pixel by pixel</h1>
+<h1>Inverter LCD screens, pixel by pixel</h1>
 <div class="row"><button id="tS">Mono (PRO, E-SUN)</button><button id="tL">Color (ULTRA)</button></div>
 <div id="lcd"></div>
 <div id="info">Click any part of the screen to switch it. Point at it to see its number.</div>
@@ -29,10 +29,10 @@ tr.on td{background:#1f4d8f}tbody tr{cursor:pointer}
 <div class="row" id="texts"></div>
 <label>Frame bytes: pixel n = bit n%8 of byte n/8. Paste other bytes to show them.<textarea id="hex" spellcheck="false"></textarea></label>
 <label>What goes out on DATA, left bit first<textarea id="bus" readonly></textarea></label>
-<details><summary>Pixel table</summary><div class="scroll"><table><thead><tr><th>Pixel</th><th>Name in sunon_lcd.h</th><th>Meaning</th><th>Chip</th><th>Address</th><th>Bit</th></tr></thead><tbody id="tab"></tbody></table></div></details>
+<details><summary>Pixel table</summary><div class="scroll"><table><thead><tr><th>Pixel</th><th>Name in inverter_lcd.h</th><th>Meaning</th><th>Chip</th><th>Address</th><th>Bit</th></tr></thead><tbody id="tab"></tbody></table></div></details>
 </main><script>
 'use strict';
-/* Same maps as src/sunon_lcd.h and .c; test/check_page.js compares them. Guide: docs/protocol.md */
+/* Same maps as src/inverter_lcd.h and .c; test/check_page.js compares them. Guide: docs/protocol.md */
 const MONO={n:128,
  base:[8,16,24,40,48,64,72,80],seg:()=>[4,5,6,3,2,0,1],dot:[15,23,0,47,0,71,79,0],
  groups:[['Left',0,3],['Middle',3,2],['Right',5,3]],

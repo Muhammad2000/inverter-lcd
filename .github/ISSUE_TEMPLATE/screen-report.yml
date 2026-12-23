@@ -1,0 +1,23 @@
+name: Screen report
+description: It works, or does not, on your screen
+labels: [screen report]
+body:
+  - type: markdown
+    attributes:
+      value: "Test only with the screen **off the inverter**, on an isolated 5 V supply."
+  - type: input
+    id: inverter
+    attributes: { label: Inverter brand and model }
+    validations: { required: true }
+  - type: dropdown
+    id: screen
+    attributes: { label: Screen, options: [Mono, Color, Not sure] }
+    validations: { required: true }
+  - type: input
+    id: mcu
+    attributes: { label: Microcontroller and level shifter, placeholder: ESP32 with 74HCT125 }
+    validations: { required: true }
+  - type: textarea
+    id: result
+    attributes: { label: What works and what does not, description: Add a straight photo of the whole screen. }
+    validations: { required: true }

@@ -1,11 +1,11 @@
-# The two SUNON screens: how to drive them from any MCU
+# Protocol: how to drive both screens from any MCU
 
-- C driver: `src/sunon_lcd.c`, `src/sunon_lcd.h` (C99, no floats, no heap).
+- C driver: `src/inverter_lcd.c`, `src/inverter_lcd.h` (C99, no floats, no heap).
 - Virtual screens: open `docs/index.html` in a browser (works offline).
 - Real picture of the mono screen, all on: `docs/mono-all-on.jpg`.
 - The names Mono and Color are ours. Mono is white on blue. The colors of the other one are printed on the glass: software switches each part on or off, it cannot change a color.
 
-Marks: **measured** on our boards, **read** in stock firmware or drawings, **inferred**, **open**.
+How sure each fact is: **measured** on real boards, **read** from the original control boards (drawings, firmware), **inferred** from those, **open** = not known.
 
 ## 1. Which screen is which
 
@@ -128,32 +128,10 @@ Frame bytes (pixel n = bit n % 8 of byte n / 8): byte 8 = BE, byte 11 = 04, all 
 
 ## 7. Using the C driver
 
-```c
-#include "sunon_lcd.h"
-
-static void pin(uint_least8_t line, uint_least8_t level)
-{
-    static const int io[] = { 2, 3, 4, 5 };      /* DATA, WR, CS, connector pin 3 */
-    digitalWrite(io[line], level);
-}
-static void wait_us(uint16_t us) { delayMicroseconds(us); }
-
-sunon_lcd_t lcd;
-/* once, after the four pins are outputs: */
-sunon_lcd_init(&lcd, SUNON_LCD_MONO, pin, wait_us);     /* or SUNON_LCD_COLOR */
-/* every 100 ms: */
-sunon_lcd_clear(&lcd);
-sunon_lcd_text(&lcd, 0, "bAt");
-sunon_lcd_num(&lcd, 5, 3, 253, 1);                       /* 25.3 */
-sunon_lcd_pixel(&lcd, MONO_V, 1);
-sunon_lcd_flush(&lcd);
-/* every 2 s: */
-sunon_lcd_setup(&lcd);
-```
-On another MCU only `pin` and `wait_us` change.
+Functions: [`api.md`](api.md). Other microcontrollers: [`porting.md`](porting.md).
 
 ### Arduino and ESP32
-This repository is an Arduino library. Download it as a zip, then Arduino IDE: Sketch, Include Library, Add .ZIP Library, and File, Examples, SunonLCD, SunonScreen. Choose the screen in the line `#define SCREEN`.
+This repository is an Arduino library. Download it as a zip, then Arduino IDE: Sketch, Include Library, Add .ZIP Library, and File, Examples, InverterLCD, ScreenDemo. Choose the screen in the line `#define SCREEN`.
 
 | Connector pin | ESP32 GPIO | Uno / Nano pin | Between them |
 |---|---|---|---|
@@ -181,7 +159,7 @@ This repository is an Arduino library. Download it as a zip, then Arduino IDE: S
 
 ### Mono screen (all seen lit; 31-34, 60-63, 87-91 also read from the E-SUN image)
 
-| Pixel | Name in `sunon_lcd.h` | Meaning |
+| Pixel | Name in `inverter_lcd.h` | Meaning |
 |---|---|---|
 | 0 | MONO_WP | WP |
 | 1 | MONO_AC | AC |
@@ -254,7 +232,7 @@ This repository is an Arduino library. Download it as a zip, then Arduino IDE: S
 
 ### Color screen (measured with item 60 on ULTRA)
 
-| Pixel | Name in `sunon_lcd.h` | Meaning |
+| Pixel | Name in `inverter_lcd.h` | Meaning |
 |---|---|---|
 | 20 | COLOR_GRID | grid |
 | 24 | COLOR_TL_A | A, top left |
