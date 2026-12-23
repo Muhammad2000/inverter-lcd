@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SUNON screens</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0;padding:16px;background:#24282c;color:#dde2e6;font:15px/1.45 system-ui,sans-serif}
+main{max-width:1000px;margin:auto;display:flex;flex-direction:column;gap:12px}
+h1{font-size:20px;margin:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:600 14px system-ui;padding:9px 14px;border-radius:7px;border:1px solid #5b646c;background:#39414a;color:#fff;cursor:pointer}
+button:hover{background:#4a545e} button[aria-pressed=true]{background:#1f6feb;border-color:#1f6feb}
+svg{width:100%;height:auto;border-radius:12px;border:8px solid #101214;box-sizing:border-box;display:block}
+svg .p{cursor:pointer} svg .p.off{opacity:.07} svg.dark .p{opacity:0} svg .p:hover{filter:brightness(1.6)} svg .p.off:hover{opacity:.35}
+label{display:flex;flex-direction:column;font-size:12px;gap:2px}
+input,textarea{background:#15181b;color:#fff;border:1px solid #555;border-radius:5px;padding:6px;font:14px ui-monospace,monospace}
+input{width:84px} textarea{width:100%;box-sizing:border-box;height:62px}
+.led{padding:3px 11px;border-radius:12px;background:#3a3f44;color:#9aa}
+.led.on{background:var(--c);color:#000}
+#info{min-height:22px;font-weight:600}
+table{border-collapse:collapse;font-size:13px}td,th{border:1px solid #444c54;padding:2px 9px;text-align:left}
+tr.on td{background:#1f4d8f}tbody tr{cursor:pointer}
+.scroll{overflow-x:auto}
+</style></head><body><main>
+<h1>SUNON screens, pixel by pixel</h1>
+<div class="row"><button id="tS">Mono (PRO, E-SUN)</button><button id="tL">Color (ULTRA)</button></div>
+<div id="lcd"></div>
+<div id="info">Click any part of the screen to switch it. Point at it to see its number.</div>
+<div class="row"><button id="all">All on</button><button id="none">All off</button><button id="demo">Example</button><button id="film">Play one by one</button><button id="bl">Backlight</button><span id="leds" class="row"></span></div>
+<div class="row" id="texts"></div>
+<label>Frame bytes: pixel n = bit n%8 of byte n/8. Paste other bytes to show them.<textarea id="hex" spellcheck="false"></textarea></label>
+<label>What goes out on DATA, left bit first<textarea id="bus" readonly></textarea></label>
+<details><summary>Pixel table</summary><div class="scroll"><table><thead><tr><th>Pixel</th><th>Name in sunon_lcd.h</th><th>Meaning</th><th>Chip</th><th>Address</th><th>Bit</th></tr></thead><tbody id="tab"></tbody></table></div></details>
+</main><script>
+'use strict';
+/* Same maps as src/sunon_lcd.h and .c; test/check_page.js compares them. Guide: docs/protocol.md */
+const MONO={n:128,
+ base:[8,16,24,40,48,64,72,80],seg:()=>[4,5,6,3,2,0,1],dot:[15,23,0,47,0,71,79,0],
+ groups:[['Left',0,3],['Middle',3,2],['Right',5,3]],
+ names:`0 MONO_WP WP;1 MONO_AC AC;2 MONO_PV PV;3 MONO_INV INV;4 MONO_INPUT INPUT;5 MONO_BATT_L BATT, left;6 MONO_TEMP TEMP;7 MONO_K_L k, left;31 MONO_HZ_L Hz, left;32 MONO_W_L W, left;33 MONO_A_L A, left;34 MONO_V_L V, left;35 MONO_PCT_L %, left;36 MONO_HOUR H;37 MONO_MIN M;38 MONO_DEG degree sign;39 MONO_C C;47 MONO_POINT_M point, middle;55 MONO_FRAME frame around the middle;56 MONO_WARN warning triangle + red LED;57 MONO_ERROR ERROR + red LED;58 MONO_WRENCH wrench + red LED;59 MONO_CLOCK clock + red LED;60 MONO_OUTPUT OUTPUT;61 MONO_BATT_R BATT, right;62 MONO_LOAD LOAD;63 MONO_K k, right;87 MONO_HZ Hz, right;88 MONO_W W, right;89 MONO_A A, right;90 MONO_V V, right;91 MONO_PCT %, right;92 MONO_OVERLOAD OVERLOAD;93 MONO_MUTE mute;94 MONO_BYPASS BYPASS;95 MONO_LINE separator lines;96 MONO_LOAD_BOX load scale 25-100%;97 MONO_LAMP lamp (load);98 MONO_TO_LAMP arrow inverter to lamp;99 MONO_P P;100 MONO_LOAD_1 load bar 1, lowest;101 MONO_LOAD_2 load bar 2;102 MONO_LOAD_3 load bar 3;103 MONO_LOAD_4 load bar 4;104 MONO_LI Li;105 MONO_SLA SLA;106 MONO_DCAC inverter DC/AC;107 MONO_TO_BYPASS bypass line grid to lamp;108 MONO_BAT_OUT arrow battery to inverter;109 MONO_BAT_IN arrow charger to battery;110 MONO_BUS_LINK arrow charger to inverter;111 MONO_ECO ECO;112 MONO_CHARGING CHARGING;113 MONO_BATTERY battery;114 MONO_ACDC charger AC/DC;115 MONO_FROM_PV arrow PV to charger;116 MONO_BAT_1 battery bar 1, lowest;117 MONO_BAT_2 battery bar 2;118 MONO_BAT_3 battery bar 3;119 MONO_BAT_4 battery bar 4;120 MONO_GRID grid;121 MONO_WIND wind turbine;122 MONO_FROM_GRID arrow grid to charger;123 MONO_FROM_WIND arrow wind to charger;124 MONO_PANEL solar panel;125 MONO_PANEL_1 panel cells, top;126 MONO_PANEL_2 panel cells, middle;127 MONO_PANEL_3 panel cells, bottom`};
+const COLOR={n:200,
+ base:[0,8,16,28,36,44,56,64,72,180,172,164,156,144,136,128,116,108,100],
+ seg:d=>d<9?[3,7,5,0,1,2,6]:[4,0,2,7,6,5,1],dot:[4,12,0,32,40,0,60,68,0,183,175,167,0,147,139,0,119,111,0],
+ groups:[['Top left',0,3],['Top middle',3,3],['Top right',6,3],['Bottom left',9,4],['Bottom middle',13,3],['Bottom right',16,3]],
+ names:`20 COLOR_GRID grid;24 COLOR_TL_A A, top left;25 COLOR_TL_HZ Hz, top left;26 COLOR_TL_V V, top left;27 COLOR_TL_KW KW, top left;48 COLOR_GRID_BYPASS line grid to bypass;52 COLOR_TM_C C, top middle;53 COLOR_TM_HZ Hz, top middle;54 COLOR_TM_A A, top middle;55 COLOR_TM_V V, top middle;76 COLOR_BYPASS_LOAD line bypass to load;80 COLOR_TR_PCT %, top right;81 COLOR_TR_VA VA, top right;82 COLOR_TR_W W, top right;83 COLOR_TR_K K, top right;84 COLOR_BAT_LOAD line battery to load;85 COLOR_HOME home (load);86 COLOR_OVERLOAD OVER LOAD;87 COLOR_WIFI wifi;88 COLOR_INVERTER inverter;89 COLOR_INV_BAT line inverter to battery;92 COLOR_INV_WINDOW window in the inverter;93 COLOR_INV_AC INV/AC;94 COLOR_CHG CHG;95 COLOR_FAULT FAULT;96 COLOR_ALARM alarm;97 COLOR_SETTINGS settings;98 COLOR_MUTE mute;99 COLOR_SAD sad face;103 COLOR_ERROR ERROR;125 COLOR_LI LI;126 COLOR_BM_V V, bottom middle;127 COLOR_BM_PCT %, bottom middle;131 COLOR_BM_A A, bottom middle;152 COLOR_BL_H h, bottom left;153 COLOR_BL_KW KW, bottom left;154 COLOR_BL_V V, bottom left;155 COLOR_BL_A A, bottom left;159 COLOR_BL_C C, bottom left;192 COLOR_BAT_INV line battery to inverter;193 COLOR_BATTERY battery;196 COLOR_AC_BYPASS AC BYPASS;197 COLOR_GRID_INV line grid to inverter;198 COLOR_PV_INV line PV to inverter;199 COLOR_PV solar`};
+for(const S of [MONO,COLOR])S.names=new Map(S.names.split(';').map(x=>{const [n,c,...t]=x.split(' ');return [+n,[c,t.join(' ')]]}));
+const FONT={'0':0x3F,'1':0x06,'2':0x5B,'3':0x4F,'4':0x66,'5':0x6D,'6':0x7D,'7':0x07,'8':0x7F,'9':0x6F,A:0x77,b:0x7C,C:0x39,c:0x58,d:0x5E,E:0x79,F:0x71,G:0x3D,H:0x76,h:0x74,I:0x06,i:0x10,J:0x1E,L:0x38,n:0x54,O:0x3F,o:0x5C,P:0x73,q:0x67,r:0x50,S:0x6D,t:0x78,U:0x3E,u:0x1C,Y:0x6E,'-':0x40,_:0x08};
+function putText(S,px,d,s,w=99){                              /* "25.3": the point follows its digit */
+  for(let i=0;i<w;i++)if(d+i<S.base.length){S.seg(d+i).forEach(o=>px[S.base[d+i]+o]=0);if(S.dot[d+i])px[S.dot[d+i]]=0}
+  let k=-1;for(const c of s){if(c==='.'){if(k>=0&&S.dot[d+k])px[S.dot[d+k]]=1;continue}
+    if(++k>=w||d+k>=S.base.length)break;S.seg(d+k).forEach((o,i)=>px[S.base[d+k]+o]=(FONT[c]|0)>>i&1)}
+}
+const toBytes=px=>{const b=Array(Math.ceil(px.length/8)).fill(0);px.forEach((v,n)=>{if(v)b[n>>3]|=1<<(n&7)});return b};
+const busBits=(S,px)=>S.n===128?['CS  (pin 4): 101 000000 '+px.join('')]:['CS  (pin 4): 101 000000 '+px.slice(0,100).join(''),'CS2 (pin 3): 101 000000 '+px.slice(100).join('')];
+if(typeof module!=='undefined')module.exports={MONO,COLOR,putText,toBytes,busBits};
+if(typeof document!=='undefined'){
+/* ---- drawing ---- */
+const NS='http://www.w3.org/2000/svg',$=id=>document.getElementById(id);
+let svg,cur;                                                  /* cur = group of the pixel being drawn */
+const el=(t,a,p=cur)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e};
+function scene(S,vb,bg){
+  svg=document.createElementNS(NS,'svg');svg.setAttribute('viewBox',vb);svg.style.background=bg;S.svg=svg;S.g=[];S.px=Array(S.n).fill(0);
+}
+function px(S,n){cur=S.g[n]=S.g[n]||el('g',{class:'p off'},svg);cur.dataset.n=n;return cur}
+const SEG=['M10,0 H50 L42,10 H18Z','M52,2 V50 L42,44 V12Z','M52,54 V102 L42,92 V60Z','M10,104 H50 L42,94 H18Z','M8,54 V102 L18,92 V60Z','M8,2 V50 L18,44 V12Z','M11,52 L18,47 H42 L49,52 L42,57 H18Z'];
+function digit(S,d,x,y,sx,sy,fill,dot=1){
+  S.seg(d).forEach((o,i)=>{px(S,S.base[d]+o);el('path',{d:SEG[i],fill,transform:`translate(${x},${y}) scale(${sx},${sy})`})});
+  if(S.dot[d]&&dot){px(S,S.dot[d]);el('circle',{cx:x+61*sx,cy:y+101*sy,r:6*sx,fill})}
+}
+const txt=(x,y,s,size,fill,o={})=>{const t=el('text',{x,y,fill,'font-size':size,'font-weight':700,'font-family':'Arial,sans-serif',...o});t.textContent=s};
+const head=(x,y,r,fill,k=1)=>el('path',{d:'M-9,-13 L16,0 L-9,13Z',fill,transform:`translate(${x},${y}) rotate(${r}) scale(${k})`});
+
+/* mono screen: positions taken from the film of the real one */
+{const S=MONO,W='#dff0ff',B='#0b3fe0';scene(S,'95 110 1480 845',B);
+const T=(n,x,y,s,size,o)=>{px(S,n);txt(x,y,s,size,W,o)};
+const chip=(n,x,y,w,h,s,size)=>{px(S,n);el('rect',{x,y,width:w,height:h,rx:7,fill:W});txt(x+w/2,y+h/2+size*.36,s,size,B,{'text-anchor':'middle'})};
+const flow=(n,d,x,y,r)=>{px(S,n);el('path',{d,fill:'none',stroke:W,'stroke-width':8,'stroke-dasharray':'12 6'});head(x,y,r,W)};
+[[4,205,132,'INPUT'],[5,341,122,'BATT'],[6,467,132,'TEMP'],[60,1037,166,'OUTPUT'],[61,1207,122,'BATT'],[62,1333,117,'LOAD']].forEach(([n,x,w,s])=>T(n,x,184,s,48,{textLength:w,lengthAdjust:'spacingAndGlyphs'}));
+['WP','AC','PV','INV'].forEach((s,i)=>chip(i,130,212+52*i,112,44,s,34));
+[259,378,497].forEach((x,i)=>digit(S,i,x-12,222,1.72,1.76,W));[730,850].forEach((x,i)=>digit(S,3+i,x-12,188,1.72,1.76,W,0));[1097,1211,1325].forEach((x,i)=>digit(S,5+i,x-12,222,1.72,1.76,W));
+T(7,604,260,'k',38);T(32,627,260,'W',38);T(34,604,306,'V',38);T(33,628,306,'A',38);T(35,606,346,'%',32);T(38,642,374,'°',46);T(39,656,382,'C',38);T(31,600,398,'Hz',32);
+T(63,1444,260,'k',38);T(88,1470,260,'W',38);T(90,1444,306,'V',38);T(89,1468,306,'A',38);T(91,1452,350,'%',36);T(87,1450,398,'Hz',32);
+T(36,688,268,'H',34);T(37,688,322,'M',34);
+px(S,47);el('path',{d:'M820,370 L835,354 L850,370Z',fill:W});
+px(S,55);el('path',{d:'M700,196 V168 Q700,157 711,157 H959 Q970,157 970,168 V196 M700,360 V390 Q700,401 711,401 H748 M970,360 V390 Q970,401 959,401 H922',fill:'none',stroke:W,'stroke-width':12});
+px(S,56);el('path',{d:'M1019,216 L1064,296 H974Z',fill:'none',stroke:W,'stroke-width':8,'stroke-linejoin':'round'});txt(1019,285,'!',50,W,{'text-anchor':'middle'});
+chip(57,952,310,131,35,'ERROR',28);
+px(S,58);el('circle',{cx:876,cy:425,r:33,fill:'none',stroke:W,'stroke-width':6});el('path',{d:'M860,441 L888,413',stroke:W,'stroke-width':11,'stroke-linecap':'round'});el('circle',{cx:891,cy:410,r:9,fill:'none',stroke:W,'stroke-width':7});
+px(S,59);el('circle',{cx:797,cy:425,r:33,fill:'none',stroke:W,'stroke-width':6});el('path',{d:'M778,415 L797,427 L814,411',fill:'none',stroke:W,'stroke-width':7});
+px(S,95);el('path',{d:'M152,435 H690 M980,432 H1508',stroke:W,'stroke-width':7});
+chip(94,742,478,187,58,'BYPASS',40);chip(111,762,567,150,55,'ECO',40);chip(92,1302,563,225,49,'OVERLOAD',36);
+px(S,93);el('rect',{x:1369,y:449,width:96,height:100,rx:12,fill:'none',stroke:W,'stroke-width':7});el('path',{d:'M1385,484 H1402 L1430,462 V536 L1402,514 H1385Z',fill:W});el('path',{d:'M1386,534 L1448,464',stroke:B,'stroke-width':11});el('path',{d:'M1386,534 L1448,464',stroke:W,'stroke-width':4});
+px(S,121);el('circle',{cx:224,cy:538,r:60,fill:'none',stroke:W,'stroke-width':7});el('path',{d:'M224,538 L250,482 M224,538 L168,522 M224,538 L268,578 M216,545 V594 M232,545 V594',stroke:W,'stroke-width':9});el('circle',{cx:224,cy:538,r:10,fill:W});
+px(S,120);el('ellipse',{cx:307,cy:675,rx:62,ry:69,fill:W});el('path',{d:'M260,676 C275,632 295,640 307,675 S340,718 354,674',fill:'none',stroke:B,'stroke-width':11});
+flow(123,'M300,536 H507 V655 H533',538,655,0);flow(107,'M386,668 H467 V551 H1279 V598',1279,606,90);flow(122,'M386,684 H533',538,684,0);
+const box=(n,x,y,w,h,ac)=>{px(S,n);const a=ac?`M${x+8},${y+h-8} V${y+16} Q${x+8},${y+8} ${x+16},${y+8} H${x+w-14}Z`:'',dcY=ac?y+h-32:y+18,dcX=ac?x+w-68:x+14,acX=ac?x+16:x+w-66,acY=ac?y+34:y+h-30;
+  el('rect',{x:x+3,y:y+3,width:w-6,height:h-6,rx:9,fill:'none',stroke:W,'stroke-width':6});el('path',{d:ac?`M${x+w},${y} V${y+h} H${x}Z`:`M${x},${y+h} V${y} H${x+w}Z`,fill:W});
+  el('path',{d:`M${dcX},${dcY} h56`,stroke:B,'stroke-width':6,'stroke-dasharray':ac?'0':'14 7'});el('path',{d:`M${dcX},${dcY+16} h56`,stroke:B,'stroke-width':6,'stroke-dasharray':ac?'14 7':'0'});
+  el('path',{d:`M${acX},${acY} q13,-22 26,0 t26,0`,fill:'none',stroke:W,'stroke-width':6})};
+box(114,560,617,145,112,1);box(106,976,614,144,112,0);
+flow(110,'M712,655 H948',953,655,0);flow(109,'M712,688 H827 V716',827,718,90);flow(108,'M850,726 V688 H948',953,688,0);flow(98,'M1130,678 H1226',1231,678,0);flow(115,'M360,832 H631 V756',631,751,-90);
+px(S,124);el('path',{d:'M270,762 H242 L207,912 H254 M292,912 H320 L356,762 H308',fill:'none',stroke:W,'stroke-width':6});
+[125,126,127].forEach((n,r)=>{px(S,n);for(let c=0;c<2;c++)for(let i=0;i<2;i++)for(let j=0;j<2;j++)el('rect',{x:253-r*10-j*5+c*45+i*21,y:774+r*44+j*20,width:19,height:18,rx:4,fill:W})});
+px(S,113);el('path',{d:'M743,806 V764 Q743,755 752,755 H922 Q931,755 931,764 V806 M743,828 V868 Q743,877 752,877 H922 Q931,877 931,868 V828',fill:'none',stroke:W,'stroke-width':8});el('rect',{x:792,y:738,width:90,height:14,fill:W});
+[116,117,118,119].forEach((n,i)=>{px(S,n);el('rect',{x:760,y:845-i*26,width:155,height:19,fill:W})});
+T(112,735,910,'CHARGING',29,{textLength:208,lengthAdjust:'spacingAndGlyphs'});chip(105,958,757,109,48,'SLA',38);chip(104,958,823,108,48,'Li',38);chip(99,1174,838,54,53,'P',38);
+px(S,97);el('path',{d:'M1256,768 V676 Q1262,645 1286,645 T1318,676 V768 M1273,768 V690 M1287,768 V670 M1301,768 V690',fill:'none',stroke:W,'stroke-width':8});el('path',{d:'M1238,768 H1334 V812 L1308,850 H1264 L1238,812Z',fill:'none',stroke:W,'stroke-width':8});el('path',{d:'M1258,862 H1312 M1262,876 H1308 M1272,890 H1298',stroke:W,'stroke-width':8});
+px(S,96);el('path',{d:'M1394,642 H1364 V880 H1380 M1410,642 H1430 L1388,880',fill:'none',stroke:W,'stroke-width':6});txt(1438,690,'100%',34,W);txt(1432,845,'25%',34,W);
+[[103,655,695,1417],[102,703,742,1408],[101,750,790,1399],[100,798,866,1384]].forEach(([n,y0,y1,x1])=>{px(S,n);el('path',{d:`M1374,${y0} H${x1} L${x1-(y1-y0)*.2},${y1} H1374Z`,fill:W})});
+}
+/* color screen: laid out straight by hand; pixel numbers measured, positions approximate */
+{const S=COLOR,W='#f2f4ff',D='#05060a';scene(S,'100 95 1150 690',D);
+const OR='#f07840',YE='#c8e000',BL='#40b8ff',PU='#a98cff',GR='#22e040',RD='#ff3848';
+const flow=(n,d,c,...h)=>{px(S,n);el('path',{d,fill:'none',stroke:c,'stroke-width':8,'stroke-dasharray':'7 6'});h.forEach(a=>head(...a,c))};
+const T=(n,x,y,s,size=30,f=W,o)=>{px(S,n);txt(x,y,s,size,f,o)};
+const chip=(n,x,y,w,s)=>{px(S,n);el('rect',{x,y,width:w,height:24,rx:4,fill:'#e8ecf4'});txt(x+w/2,y+18,s,17,'#111',{'text-anchor':'middle'})};
+px(S,20);for(const [x,y,s] of [[215,320,1],[320,345,.8]])el('path',{d:'M0,0 L-30,125 M0,0 L30,125 M-45,30 H45 M-55,70 H55 M-22,90 L22,120 M22,90 L-22,120 M-14,50 L18,85 M14,50 L-18,85',stroke:OR,'stroke-width':8,fill:'none',transform:`translate(${x},${y}) scale(${s})`});
+flow(48,'M380,345 H600 V285 H632',OR,[450,345,0]);flow(197,'M380,385 H628',OR,[450,385,0]);flow(76,'M748,285 H790 V345 H1005',OR,[890,345,0]);flow(84,'M758,385 H1005',BL,[890,385,0]);
+flow(198,'M350,560 H410 V425 H628',YE,[410,495,-90]);flow(89,'M668,458 V528',PU,[668,495,90]);flow(192,'M716,528 V458',PU,[716,491,-90]);
+px(S,199);el('path',{d:'M250,605 A42,42 0 0 1 310,547Z',fill:'none',stroke:YE,'stroke-width':10});for(let a=150;a<=300;a+=30){const r=a*Math.PI/180;el('line',{x1:285+52*Math.cos(r),y1:575+52*Math.sin(r),x2:285+68*Math.cos(r),y2:575+68*Math.sin(r),stroke:YE,'stroke-width':9})}el('path',{d:'M248,625 L330,545 V625Z',fill:YE});
+px(S,88);el('path',{'fill-rule':'evenodd',d:'M636,318 h112 v128 h-112z M672,368 h40 v28 h-40z',fill:BL});px(S,92);el('rect',{x:677,y:373,width:30,height:18,fill:BL});
+px(S,193);el('rect',{x:648,y:540,width:88,height:68,fill:PU});txt(692,585,'+ ϟ −',30,D,{'text-anchor':'middle'});
+px(S,85);el('path',{'fill-rule':'evenodd',d:'M1018,372 L1068,328 L1120,372 H1108 V428 H1030 V372Z M1058,392 h22 v36 h-22z',fill:GR});
+px(S,87);for(const r of [10,20,30])el('path',{d:`M${1145-r},${330-r*.5} A${r},${r} 0 0 1 ${1145+r},${330-r*.5}`,fill:'none',stroke:GR,'stroke-width':5});
+chip(196,640,273,100,'AC BYPASS');chip(86,1011,440,115,'OVER LOAD');chip(125,752,562,48,'LI');chip(103,1125,730,90,'ERROR');
+T(95,1005,505,'FAULT ♦',24,RD,{'text-anchor':'end'});T(94,1005,543,'CHG ♦',24,BL,{'text-anchor':'end'});T(93,1005,581,'INV/AC ♦',24,BL,{'text-anchor':'end'});
+T(96,1046,510,'⚠',34,RD);T(97,1100,510,'⚙',34,RD);T(98,1154,510,'🔇',30,RD);T(99,1096,580,'☹',44,RD);
+[[27,'KW'],[26,'V'],[25,'Hz'],[24,'A']].forEach(([n,s],i)=>T(n,382,152+i*27,s,26));[[55,'V'],[54,'A'],[53,'Hz'],[52,'°C']].forEach(([n,s],i)=>T(n,790,152+i*27,s,26));
+T(83,1150,152,'K',26);T(82,1170,152,'W',26);T(81,1150,179,'VA',26);T(80,1150,206,'%',26);
+T(153,456,672,'KW',26);T(152,499,672,'h',26);T(154,456,699,'V',26);T(155,456,726,'A',26);T(159,456,753,'°C',26);[[126,'V'],[127,'%'],[131,'A']].forEach(([n,s],i)=>T(n,790,672+i*27,s,26));
+[[0,150,3],[3,560,3],[6,920,3]].forEach(([d,x,n])=>{for(let i=0;i<n;i++)digit(S,d+i,x+i*74,130,1,1,W)});
+[[9,150,4],[13,560,3],[16,900,3]].forEach(([d,x,n])=>{for(let i=0;i<n;i++)digit(S,d+i,x+i*74,650,1,1,W)});
+}
+/* ---- controls ---- */
+let S=MONO,light=1,timer=0;const led={ac:1,chg:0};
+const label=n=>{const q=S.names.get(n);if(q)return `${q[0]}: ${q[1]}`;
+  for(let d=0;d<S.base.length;d++){const i=S.seg(d).findIndex(o=>S.base[d]+o===n);if(i>=0)return `digit ${d}, segment ${'abcdefg'[i]}`;if(S.dot[d]===n)return `point after digit ${d}`}
+  return 'nothing visible'};
+const where=n=>{const two=S.n===200,c=two&&n>=100?1:0,k=n-100*c;return [c+1,k>>2,k&3]};
+const hexOf=()=>toBytes(S.px).map(b=>b.toString(16).toUpperCase().padStart(2,'0')).join(' ');
+function show(keep){
+  S.g.forEach((g,n)=>g&&g.classList.toggle('off',!S.px[n]));S.svg.classList.toggle('dark',!light);S.svg.style.filter=light?'':'brightness(.25)';
+  if(keep!=='hex')$('hex').value=hexOf();$('bus').value=busBits(S,S.px).join('\n');
+  $('leds').innerHTML='';if(S===MONO)for(const [k,t,c] of [['ac','AC/INV LED (0x09 / 0x08)','#4f4'],['chg','Charge LED (0x88 / 0x80)','#4f4'],['red','Fault LED (pixels 56-59)','#f55']]){
+    const s=document.createElement('span'),on=k==='red'?S.px.slice(56,60).some(x=>x):led[k];s.className='led'+(on?' on':'');s.style.setProperty('--c',c);s.textContent=t;if(k!=='red'){s.style.cursor='pointer';s.onclick=()=>{led[k]^=1;show()}}$('leds').append(s)}
+  [...$('tab').children].forEach(r=>r.classList.toggle('on',!!S.px[+r.dataset.n]));
+}
+function info(n){const [c,a,b]=where(n);$('info').textContent=`Pixel ${n}, ${label(n)} (chip ${c}, address ${a}, bit D${b})`}
+function stop(){clearInterval(timer);timer=0;$('film').textContent='Play one by one'}
+function pick(s){stop();S=s;$('lcd').replaceChildren(S.svg);$('tS').setAttribute('aria-pressed',S===MONO);$('tL').setAttribute('aria-pressed',S===COLOR);
+  $('texts').replaceChildren(...S.groups.map(([t,d,w])=>{const l=document.createElement('label'),i=document.createElement('input');l.textContent=t;i.placeholder='8'.repeat(w);i.oninput=()=>{putText(S,S.px,d,i.value,w);show()};l.append(i);return l}));
+  $('tab').replaceChildren(...S.px.map((_,n)=>{const r=document.createElement('tr'),q=S.names.get(n),[c,a,b]=where(n);r.dataset.n=n;for(const v of [n,q?q[0]:'',q?q[1]:label(n),c,a,'D'+b]){const td=document.createElement('td');td.textContent=v;r.append(td)}r.onclick=()=>{S.px[n]^=1;info(n);show()};return r}));show()}
+for(const s of [MONO,COLOR]){s.svg.addEventListener('click',e=>{const g=e.target.closest('.p');if(g){const n=+g.dataset.n;S.px[n]^=1;info(n);show()}});s.svg.addEventListener('mouseover',e=>{const g=e.target.closest('.p');if(g&&!timer)info(+g.dataset.n)})}
+$('tS').onclick=()=>pick(MONO);$('tL').onclick=()=>pick(COLOR);
+$('all').onclick=()=>{stop();S.px.fill(1);show()};$('none').onclick=()=>{stop();S.px.fill(0);show()};$('bl').onclick=()=>{light^=1;show()};
+$('demo').onclick=()=>{stop();S.px.fill(0);
+  if(S===MONO){putText(S,S.px,0,'230');putText(S,S.px,3,'01');putText(S,S.px,5,'25.3');[1,4,34,61,90,95,97,98,96,100,101,106,107,113,114,116,117,118,109,112,120,122].forEach(n=>S.px[n]=1)}
+  else{putText(S,S.px,0,'230');putText(S,S.px,3,'230');putText(S,S.px,6,' 45');putText(S,S.px,9,'25.30',4);putText(S,S.px,13,'25.3');putText(S,S.px,16,' 01');[20,26,55,80,85,88,92,93,193,126,154,197,84,89,94].forEach(n=>S.px[n]=1)}show()};
+$('film').onclick=()=>{if(timer)return stop();let n=0;$('film').textContent='Stop';const step=()=>{if(n>=S.n)return stop();S.px.fill(0);S.px[n]=1;info(n++);show()};step();timer=setInterval(step,700)};
+$('hex').oninput=()=>{const b=($('hex').value.match(/(?:0x)?[0-9a-f]{1,2}/gi)||[]).map(x=>parseInt(x,16));S.px=S.px.map((_,n)=>(b[n>>3]||0)>>(n&7)&1);show('hex')};
+pick(location.hash==='#color'?COLOR:MONO);$('demo').click();if(location.hash==='#all')$('all').click();
+}
+</script></body></html>
